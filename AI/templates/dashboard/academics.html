@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Academics | SAM AI</title>
+<style>
+body { margin:0; font-family:'Poppins', sans-serif; background:#0a0a12; color:#00e5ff; display:flex; height:100vh;}
+.sidebar { width:220px; background:#0d0d0d; display:flex; flex-direction:column; padding:20px; border-right:1px solid #00e5ff; }
+.sidebar h2 { font-size:26px; font-weight:bold; color:#00e5ff; text-align:center; margin-bottom:30px;}
+.nav-btn { background:transparent; color:#00e5ff; border:1px solid #00e5ff; border-radius:6px; padding:10px; margin:8px 0; text-align:center; text-decoration:none; display:block; }
+.nav-btn:hover { background:#00e5ff; color:#0a0a12; }
+.logout { margin-top:auto; background:#ff0044; border-color:#ff0044; color:#fff; }
+.logout:hover { background:#ff0044; color:#fff; }
+
+.content { flex:1; padding:30px; display:flex; flex-direction:column; align-items:center; overflow-y:auto; }
+.section-title { font-size:28px; color:#00e5ff; margin-bottom:20px; align-self:flex-start; }
+
+#add-session-btn { padding:10px 20px; border-radius:6px; border:1px solid #00e5ff; background:#00e5ff; color:#0a0a12; font-weight:bold; cursor:pointer; margin-bottom:20px; }
+#add-session-btn:hover { background:#0099cc; }
+
+.study-card { background:#111; border:1px solid #00e5ff; border-radius:10px; padding:15px; width:80%; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; }
+.study-info h4 { margin:0; font-size:18px; }
+.study-info p { margin:5px 0 0; font-size:14px; color:#aaa; }
+.hours { font-size:18px; font-weight:bold; min-width:70px; text-align:center; }
+.complete-btn, .delete-btn { margin-left:10px; padding:6px 12px; border:none; border-radius:6px; background:#00e5ff; color:#0a0a12; cursor:pointer; }
+.complete-btn:hover, .delete-btn:hover { background:#0099cc; }
+
+#timer-popup, #add-popup, #complete-popup {
+  display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%);
+  background:#111; color:#00e5ff; border:2px solid #00e5ff; border-radius:12px; padding:30px; z-index:9999;
+  text-align:center; width:300px; box-shadow:0 0 20px #00e5ff;
+}
+#timer-popup button, #add-popup button, #complete-popup button { margin-top:10px; padding:8px 16px; border:none; border-radius:6px; background:#00e5ff; color:#0a0a12; cursor:pointer; }
+#timer-popup button:hover, #add-popup button:hover, #complete-popup button:hover { background:#0099cc; }
+#complete-popup button { margin:5px; }
+
+#important-notes { margin-top:30px; background:#111; border:1px solid #00e5ff; border-radius:12px; padding:20px; width:80%; }
+#important-notes h3 { text-align:center; margin-bottom:15px; color:#00e5ff; }
+#important-notes ul { list-style:none; padding:0; }
+#important-notes li { background:#0d0d0d; margin:5px 0; padding:10px; border-radius:6px; display:flex; justify-content:space-between; }
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+<h2>SAM AI</h2>
+<a class="nav-btn" href="#">Profile</a>
+<a class="nav-btn" href="#">Tasks</a>
+<a class="nav-btn" href="#">Academics</a>
+<a class="nav-btn" href="#">Quests</a>
+<a class="nav-btn logout" href="#">Logout</a>
+</div>
+
+<div class="content">
+<div class="section-title">Study Sessions</div>
+<button id="add-session-btn">Add Session</button>
+<div id="study-list"></div>
+
+<div id="important-notes">
+  <h3>Important Dates</h3>
+  <ul id="notes-list"></ul>
+</div>
+</div>
+
+<!-- Add Session Popup -->
+<div id="add-popup">
+  <h3>Add Study Session</h3>
+  <input type="text" id="session-title" placeholder="Session Title" style="width:90%; margin:5px 0; padding:8px; border-radius:6px; border:1px solid #00e5ff; background:#0a0a12; color:#fff;">
+  <input type="number" id="session-minutes" placeholder="Minutes" style="width:90%; margin:5px 0; padding:8px; border-radius:6px; border:1px solid #00e5ff; background:#0a0a12; color:#fff;">
+  <input type="date" id="session-date" style="width:90%; margin:5px 0; padding:8px; border-radius:6px; border:1px solid #00e5ff; background:#0a0a12; color:#fff;">
+  <button id="add-session-confirm">Add</button>
+</div>
+
+<!-- Timer Popup -->
+<div id="timer-popup">
+  <div id="timer-title"></div>
+  <div id="timer-count">--:--</div>
+</div>
+
+<!-- Complete Popup -->
+<div id="complete-popup">
+  <p>Did you complete the session?</p>
+  <button id="session-complete-yes">Yes</button>
+  <button id="session-complete-no">No</button>
+</div>
+
+<audio id="timer-sound" src="/static/alarm.mp3" preload="auto"></audio>
+
+<script>
+const $ = sel => document.querySelector(sel);
+const $$ = sel => document.querySelectorAll(sel);
+
+let sessions = [];
+let timerInterval = null;
+let currentSession = null;
+let activeCard = null;
+
+// Show Add Popup
+$('#add-session-btn').onclick = ()=>{
+  $('#add-popup').style.display='block';
+};
+
+// Confirm Add Session
+$('#add-session-confirm').onclick = ()=>{
+  const title = $('#session-title').value.trim();
+  const minutes = parseInt($('#session-minutes').value);
+  const date = $('#session-date').value;
+  if(!title || !(minutes>0)) return alert('Enter valid data');
+  const id = Date.now();
+  const session={id, title, minutes, date};
+  sessions.push(session);
+  $('#add-popup').style.display='none';
+  $('#session-title').value=''; $('#session-minutes').value=''; $('#session-date').value='';
+  renderSessions();
+  renderNotes();
+};
+
+// Render Sessions
+function renderSessions(){
+  const list = $('#study-list');
+  list.innerHTML='';
+  sessions.forEach(s=>{
+    const div=document.createElement('div');
+    div.className='study-card';
+    div.dataset.id=s.id;
+    div.innerHTML=`
+      <div class="study-info">
+        <h4>${s.title}</h4>
+        <p>${s.date ? new Date(s.date).toLocaleDateString() : ''}</p>
+      </div>
+      <div class="hours">${s.minutes} min</div>
+      <button class="complete-btn">Start</button>
+      <button class="delete-btn">Delete</button>
+    `;
+    list.appendChild(div);
+  });
+  attachButtons();
+}
+
+// Render Important Notes
+function renderNotes(){
+  const ul = $('#notes-list');
+  ul.innerHTML='';
+  sessions.forEach(s=>{
+    if(s.date){
+      const li=document.createElement('li');
+      li.innerHTML=`<span>${s.date} - ${s.title}</span><span>${s.minutes} min</span>`;
+      ul.appendChild(li);
+    }
+  });
+}
+
+// Attach Buttons
+function attachButtons(){
+  $$('.delete-btn').forEach(btn=>{
+    btn.onclick=()=>{
+      const card = btn.closest('.study-card');
+      const id = parseInt(card.dataset.id);
+      sessions = sessions.filter(s=>s.id!==id);
+      renderSessions();
+      renderNotes();
+    };
+  });
+  $$('.complete-btn').forEach(btn=>{
+    btn.onclick=()=>{
+      const card = btn.closest('.study-card');
+      const id = parseInt(card.dataset.id);
+      const session = sessions.find(s=>s.id===id);
+      if(!session) return;
+      currentSession = session;
+      activeCard = card;
+      startTimer(session);
+    };
+  });
+}
+
+// Timer Logic
+function startTimer(session){
+  let seconds = session.minutes*60;
+  $('#timer-title').textContent=session.title;
+  $('#timer-popup').style.display='block';
+  clearInterval(timerInterval);
+
+  timerInterval = setInterval(()=>{
+    if(seconds<=0){
+      clearInterval(timerInterval);
+      $('#timer-count').textContent='Time is up!';
+      $('#timer-popup').style.display='none';
+      $('#timer-sound').play();
+      showCompletePopup();
+      return;
+    }
+    const m=Math.floor(seconds/60);
+    const s=seconds%60;
+    $('#timer-count').textContent=`${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+    activeCard.querySelector('.hours').textContent=`${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+    seconds--;
+  },1000);
+}
+
+// Complete Popup
+function showCompletePopup(){
+  $('#complete-popup').style.display='block';
+}
+
+$('#session-complete-yes').onclick = ()=>{
+  alert('Session Completed! Points added'); // here you can add XP logic
+  sessions = sessions.filter(s=>s.id!==currentSession.id);
+  currentSession=null;
+  activeCard=null;
+  $('#complete-popup').style.display='none';
+  renderSessions();
+  renderNotes();
+};
+
+$('#session-complete-no').onclick = ()=>{
+  alert('You Failed the session!');
+  sessions = sessions.filter(s=>s.id!==currentSession.id);
+  currentSession=null;
+  activeCard=null;
+  $('#complete-popup').style.display='none';
+  renderSessions();
+  renderNotes();
+};
+
+</script>
+</body>
+</html>

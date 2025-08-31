@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tasks | SAM AI</title>
+<style>
+body {
+  margin: 0;
+  font-family: 'Poppins', sans-serif;
+  background: #0a0a12;
+  color: #00e5ff;
+  display: flex;
+  height: 100vh;
+}
+.sidebar {
+  width: 200px;
+  background: #0d0d0d;
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  border-right: 1px solid #00e5ff;
+}
+.sidebar h2 { font-size: 24px; font-weight: bold; color: #00e5ff; text-align:center; margin-bottom:30px; }
+.nav-btn { background:transparent; color:#00e5ff; border:1px solid #00e5ff; border-radius:6px; padding:10px; margin:8px 0; text-align:center; text-decoration:none; display:block; }
+.nav-btn:hover { background:#00e5ff; color:#0a0a12; }
+.logout { margin-top:auto; background:#ff0044; border-color:#ff0044; color:#fff; }
+.logout:hover { background:#ff0044; color:#fff; }
+
+.content { flex:1; padding:40px; display:flex; flex-direction:column; align-items:center; overflow-y:auto; }
+.section-title { font-size:28px; color:#00e5ff; margin-bottom:20px; align-self:flex-start; }
+
+.add-task {
+  background:#111; border:1px solid #00e5ff; border-radius:12px; padding:15px; width:80%; margin-bottom:20px; display:flex; gap:10px;
+}
+.add-task input { flex:1; padding:10px; border-radius:6px; border:1px solid #00e5ff; background:#0a0a12; color:#fff; }
+.add-task button { padding:10px 20px; border-radius:6px; border:1px solid #00e5ff; background:#00e5ff; color:#0a0a12; font-weight:bold; cursor:pointer; }
+.add-task button:hover { background:#0099cc; }
+
+.task-card { background:#111; border:1px solid #00e5ff; border-radius:10px; padding:15px; width:80%; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; }
+.task-info h4 { margin:0; font-size:18px; }
+.task-info p { margin:5px 0 0; font-size:14px; color:#aaa; }
+.task-xp { font-size:16px; font-weight:bold; }
+.complete-btn { border:1px solid #00e5ff; background:#00e5ff; color:#0a0a12; padding:6px 12px; border-radius:4px; cursor:pointer; font-size:14px; }
+.complete-btn:hover { background:#0099cc; }
+
+/* Timer Modal */
+#timer-popup {
+  display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%);
+  background:#111; color:#00e5ff; border:2px solid #00e5ff; border-radius:12px; padding:30px; z-index:9999;
+  text-align:center; width:300px; box-shadow:0 0 20px #00e5ff;
+}
+#timer-popup button { margin-top:15px; padding:8px 16px; border:none; border-radius:6px; background:#00e5ff; color:#0a0a12; cursor:pointer; }
+#timer-popup button:hover { background:#0099cc; }
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+<h2>SAM AI</h2>
+<a class="nav-btn" href="{{ url_for('dashboard_profile') }}">Profile</a>
+<a class="nav-btn" href="{{ url_for('dashboard_tasks') }}">Tasks</a>
+<a class="nav-btn" href="{{ url_for('dashboard_academics') }}">Academics</a>
+<a class="nav-btn" href="{{ url_for('dashboard_quests') }}">Quests</a>
+<a class="nav-btn logout" href="{{ url_for('logout') }}">Logout</a>
+</div>
+
+<div class="content">
+<div class="section-title">Tasks</div>
+
+<div class="add-task">
+  <input type="text" id="task-title" placeholder="Task Title">
+  <input type="text" id="task-desc" placeholder="Description (optional)">
+  <input type="number" id="task-timer" placeholder="Timer (min)" min="1">
+  <button id="add-task-btn">Add</button>
+</div>
+
+<div id="tasks-list">
+  {% for t in tasks %}
+  <div class="task-card">
+    <div class="task-info">
+      <h4>{{ t.title }}</h4>
+      <p>{{ t.description or '' }}</p>
+    </div>
+    <div class="task-xp">
+      {% if t.is_done %}
+        ✅ Done
+      {% else %}
+        Complete (+{{ t.xp or 10 }} XP)
+        <button class="complete-btn" data-complete="{{ t.id }}">✓</button>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+</div>
+
+<div id="timer-popup">
+  <div id="timer-title"></div>
+  <div id="timer-count">--:--</div>
+  <button id="timer-complete-btn">Complete Task</button>
+</div>
+
+<audio id="timer-sound" src="/static/alarm.mp3" preload="auto"></audio>
+
+<script>
+const $ = sel => document.querySelector(sel);
+const $$ = sel => document.querySelectorAll(sel);
+
+let currentTimerTask = null;
+let timerInterval = null;
+
+async function refreshTasks() {
+  const r = await fetch('/api/tasks');
+  const data = await r.json();
+  const list = $('#tasks-list');
+  list.innerHTML = '';
+  if(data.tasks){
+    data.tasks.forEach(t=>{
+      const div = document.createElement('div');
+      div.className = 'task-card';
+      div.innerHTML = `
+        <div class="task-info">
+          <h4>${t.title}</h4>
+          <p>${t.description || ''}</p>
+        </div>
+        <div class="task-xp">
+          ${t.is_done ? '✅ Done' : `Complete (+${t.xp || 10} XP) <button class="complete-btn" data-complete="${t.id}">✓</button>`}
+        </div>
+      `;
+      list.appendChild(div);
+    });
+
+    $$('button.complete-btn').forEach(btn=>{
+      btn.addEventListener('click', async ()=>{
+        const id = btn.dataset.complete;
+        await fetch(`/api/tasks/${id}/complete`, {method:'POST'});
+        await refreshTasks();
+      });
+    });
+  }
+}
+
+// Add new task
+$('#add-task-btn')?.addEventListener('click', async ()=>{
+  const title = $('#task-title').value.trim();
+  const desc = $('#task-desc').value.trim();
+  const timer = parseInt($('#task-timer').value);
+  if(!title) return;
+
+  const res = await fetch('/api/tasks', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({title, description:desc, timer: timer || null})
+  });
+
+  $('#task-title').value = '';
+  $('#task-desc').value = '';
+  $('#task-timer').value = '';
+  await refreshTasks();
+
+  if(timer && timer>0){
+    startTimerPopup(title, timer*60, res);
+  }
+});
+
+// Timer popup
+function startTimerPopup(title, seconds, taskData){
+  currentTimerTask = taskData;
+  $('#timer-title').textContent = title;
+  $('#timer-popup').style.display = 'block';
+
+  clearInterval(timerInterval);
+  timerInterval = setInterval(()=>{
+    if(seconds <= 0){
+      clearInterval(timerInterval);
+      $('#timer-count').textContent = 'Time up!';
+      $('#timer-sound').play();
+      if(navigator.vibrate) navigator.vibrate([200,100,200]);
+      return;
+    }
+    const m = Math.floor(seconds/60);
+    const s = seconds % 60;
+    $('#timer-count').textContent = `${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+    seconds--;
+  }, 1000);
+}
+
+$('#timer-complete-btn').addEventListener('click', async ()=>{
+  if(currentTimerTask){
+    await fetch(`/api/tasks/${currentTimerTask.id}/complete`, {method:'POST'});
+    currentTimerTask = null;
+    $('#timer-popup').style.display = 'none';
+    await refreshTasks();
+  }
+});
+
+document.addEventListener('DOMContentLoaded', ()=>{ refreshTasks(); });
+</script>
+</body>
+</html>
